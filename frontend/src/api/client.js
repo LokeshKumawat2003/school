@@ -14,7 +14,20 @@ async function request(path, options = {}) {
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || data.errors?.[0]?.msg || 'Request failed');
+  if (!res.ok) {
+    const message = data.message || data.errors?.[0]?.msg || 'Request failed';
+    if (
+      res.status === 401 ||
+      message === 'Invalid or expired token' ||
+      message === 'Invalid or blocked account' ||
+      message === 'School access is disabled'
+    ) {
+      localStorage.removeItem('token');
+    }
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 

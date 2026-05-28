@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const School = require('../models/School');
 
 async function authenticate(req, res, next) {
   const header = req.headers.authorization;
@@ -14,6 +15,17 @@ async function authenticate(req, res, next) {
     if (!user || user.status === 'blocked') {
       return res.status(401).json({ message: 'Invalid or blocked account' });
     }
+
+    if (user.role !== 'super_admin' && user.school) {
+      const school = await School.findById(user.school).select('status');
+      if (!school) {
+        return res.status(403).json({ message: 'School not found' });
+      }
+      if (school.status === 'inactive') {
+        return res.status(403).json({ message: 'School access is disabled' });
+      }
+    }
+
     req.user = user;
     next();
   } catch {

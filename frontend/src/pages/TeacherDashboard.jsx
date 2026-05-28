@@ -795,8 +795,8 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
             )}
             {(q
               ? lectures.filter((l) =>
-                  matchesQuery(`${l?.title} ${l?.classBatch?.name} ${l?.teacher?.name}`)
-                )
+                matchesQuery(`${l?.title} ${l?.classBatch?.name} ${l?.teacher?.name}`)
+              )
               : lectures
             ).map((l) => (
               <li key={l._id} className="list-cards-item">
@@ -938,8 +938,8 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                     <div className="class-group-body">
                       {(q
                         ? group.assignments.filter((a) =>
-                            matchesQuery(`${a?.title} ${a?.classBatch?.name} ${a?.teacher?.name}`)
-                          )
+                          matchesQuery(`${a?.title} ${a?.classBatch?.name} ${a?.teacher?.name}`)
+                        )
                         : group.assignments
                       ).map((a) => {
                         const assignmentId = idStr(a._id);
@@ -1085,14 +1085,14 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                                   return x.type === 'choice'
                                     ? { ...x, type }
                                     : {
-                                        type: 'choice',
-                                        prompt: x.prompt,
-                                        options: ['', ''],
-                                        correctOptionIndex: 0,
-                                        marks:
-                                          x.marks ??
-                                          defaultQuestionMarks(examForm.maxMarks, examQuestions.length),
-                                      };
+                                      type: 'choice',
+                                      prompt: x.prompt,
+                                      options: ['', ''],
+                                      correctOptionIndex: 0,
+                                      marks:
+                                        x.marks ??
+                                        defaultQuestionMarks(examForm.maxMarks, examQuestions.length),
+                                    };
                                 }
                                 const { options, correctOptionIndex, ...rest } = x;
                                 return { ...rest, type };
@@ -1132,9 +1132,9 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                               prev.map((x, i) =>
                                 i === idx
                                   ? {
-                                      ...x,
-                                      marks: e.target.value === '' ? '' : Number(e.target.value),
-                                    }
+                                    ...x,
+                                    marks: e.target.value === '' ? '' : Number(e.target.value),
+                                  }
                                   : x
                               )
                             )
@@ -1274,8 +1274,8 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
             <div className="class-assignment-tree">
               {(q
                 ? exams.filter((ex) =>
-                    matchesQuery(`${ex?.title} ${ex?.classBatch?.name} ${ex?.teacher?.name}`)
-                  )
+                  matchesQuery(`${ex?.title} ${ex?.classBatch?.name} ${ex?.teacher?.name}`)
+                )
                 : exams
               ).map((ex) => {
                 const exId = idStr(ex._id);
@@ -1331,8 +1331,8 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                                   const qMarks = question?.marks;
                                   const earned =
                                     ans.type === 'choice' &&
-                                    question?.correctOptionIndex != null &&
-                                    ans.selectedOptionIndex === question.correctOptionIndex
+                                      question?.correctOptionIndex != null &&
+                                      ans.selectedOptionIndex === question.correctOptionIndex
                                       ? qMarks ?? '—'
                                       : ans.type === 'choice'
                                         ? 0
@@ -1352,7 +1352,7 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                                       ) : ans.type === 'choice' ? (
                                         <div>
                                           {ans.selectedOptionIndex != null &&
-                                          question?.options?.[ans.selectedOptionIndex] != null ? (
+                                            question?.options?.[ans.selectedOptionIndex] != null ? (
                                             <>
                                               {question.options[ans.selectedOptionIndex]}
                                               {question.correctOptionIndex != null &&
