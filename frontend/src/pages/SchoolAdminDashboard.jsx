@@ -14,6 +14,7 @@ const nav = [
   { to: '/users', label: 'Users' },
   { to: '/classes', label: 'Classes' },
   { to: '/attendance', label: 'Attendance' },
+  { to: '/job-portal-school', label: 'Job Portal' },
   { to: '/support', label: 'Support' },
 ];
 

@@ -35,6 +35,39 @@ export const api = {
   login: (email, password) =>
     request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   me: () => request('/auth/me'),
+  jobPortal: {
+    company: {
+      jobs: () => request('/job-portal/company/jobs'),
+      applications: () => request('/job-portal/company/applications'),
+      updateApplication: (id, body) =>
+        request(`/job-portal/company/applications/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    },
+    companies: {
+      list: () => request('/job-portal/companies'),
+      create: (body) => request('/job-portal/companies', { method: 'POST', body: JSON.stringify(body) }),
+      update: (id, body) =>
+        request(`/job-portal/companies/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    },
+    jobs: {
+      list: () => request('/job-portal/jobs'),
+      create: (body) => request('/job-portal/jobs', { method: 'POST', body: JSON.stringify(body) }),
+      update: (id, body) => request(`/job-portal/jobs/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+      apply: (id, body = {}) =>
+        request(`/job-portal/jobs/${id}/apply`, { method: 'POST', body: JSON.stringify(body) }),
+    },
+    students: {
+      list: (params = '') => request(`/job-portal/students${params ? `?${params}` : ''}`),
+      setEligibility: (id, eligible) =>
+        request(`/job-portal/students/${id}/eligibility`, {
+          method: 'PATCH',
+          body: JSON.stringify({ eligible }),
+        }),
+    },
+    applications: {
+      my: () => request('/job-portal/my-applications'),
+      school: () => request('/job-portal/applications'),
+    },
+  },
   schools: {
     list: () => request('/schools'),
     create: (body) => request('/schools', { method: 'POST', body: JSON.stringify(body) }),

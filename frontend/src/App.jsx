@@ -7,6 +7,10 @@ import SchoolAdminDashboard from './pages/SchoolAdminDashboard';
 import TeacherDashboard from './pages/TeacherDashboard';
 import StudentDashboard from './pages/StudentDashboard';
 import SupportCenter from './pages/SupportCenter';
+import JobPortalSuperAdmin from './pages/JobPortalSuperAdmin';
+import JobPortalSchoolAdmin from './pages/JobPortalSchoolAdmin';
+import JobPortalStudent from './pages/JobPortalStudent';
+import CompanyDashboard from './pages/CompanyDashboard';
 
 function RoleHome() {
   const { user } = useAuth();
@@ -20,6 +24,8 @@ function RoleHome() {
       return <TeacherDashboard section="dashboard" />;
     case 'student':
       return <StudentDashboard section="dashboard" />;
+    case 'company':
+      return <CompanyDashboard />;
     default:
       return <Navigate to="/login" replace />;
   }
@@ -92,6 +98,30 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <SupportCenter />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/job-portal-admin"
+            element={
+              <ProtectedRoute roles={['super_admin']}>
+                <JobPortalSuperAdmin />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/job-portal-school"
+            element={
+              <ProtectedRoute roles={['school_admin']}>
+                <JobPortalSchoolAdmin />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/job-portal"
+            element={
+              <ProtectedRoute roles={['student']}>
+                <JobPortalStudent />
               </ProtectedRoute>
             }
           />

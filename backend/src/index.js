@@ -23,6 +23,7 @@ const uploadRoutes = require('./routes/uploads');
 const path = require('path');
 const fs = require('fs');
 const examRoutes = require('./routes/exams');
+const jobPortalRoutes = require('./routes/jobPortal');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -47,6 +48,7 @@ app.use('/api/class-mappings', classMappingRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/exams', examRoutes);
+app.use('/api/job-portal', jobPortalRoutes);
 
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });

@@ -9,7 +9,11 @@ import Layout from '../components/Layout';
 import StatCard from '../components/StatCard';
 import { api } from '../api/client';
 
-const nav = [{ to: '/', label: 'Dashboard' }];
+const nav = [
+  { to: '/', label: 'Dashboard' },
+  { to: '/job-portal-admin', label: 'Job Portal' },
+  { to: '/support', label: 'Support' },
+];
 
 export default function SuperAdminDashboard() {
   const [stats, setStats] = useState(null);

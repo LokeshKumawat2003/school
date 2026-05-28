@@ -8,8 +8,9 @@ import { useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import StatCard from '../components/StatCard';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
-const nav = [
+const baseNav = [
   { to: '/', label: 'Dashboard' },
   { to: '/lectures', label: 'Lectures' },
   { to: '/assignments', label: 'Assignments' },
@@ -65,6 +66,11 @@ function teacherLabel(teacher) {
 }
 
 export default function StudentDashboard({ section = 'dashboard' }) {
+  const { user } = useAuth();
+  const nav = user?.jobProfile?.eligible
+    ? [...baseNav.slice(0, 4), { to: '/job-portal', label: 'Job Portal' }, ...baseNav.slice(4)]
+    : baseNav;
+
   const [searchParams] = useSearchParams();
   const q = (searchParams.get('q') || '').trim().toLowerCase();
   const matchesQuery = (text) => (q ? String(text || '').toLowerCase().includes(q) : true);
