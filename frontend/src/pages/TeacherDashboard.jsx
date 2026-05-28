@@ -4,6 +4,7 @@ import {
   HiOutlineCalendarDays,
   HiOutlineClipboardDocumentList,
 } from 'react-icons/hi2';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import StatCard from '../components/StatCard';
 import DateTimeField from '../components/DateTimeField';
@@ -98,6 +99,10 @@ function formatMarksDisplay(marks, max) {
 }
 
 export default function TeacherDashboard({ section = 'dashboard' }) {
+  const [searchParams] = useSearchParams();
+  const q = (searchParams.get('q') || '').trim().toLowerCase();
+  const matchesQuery = (text) => (q ? String(text || '').toLowerCase().includes(q) : true);
+
   const [dash, setDash] = useState(null);
   const [classes, setClasses] = useState([]);
   const [lectures, setLectures] = useState([]);
@@ -785,10 +790,15 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
             </button>
           </form>
           <ul className="list-cards list-cards-spaced">
-            {lectures.length === 0 && (
+            {lectures.length === 0 && !q && (
               <li className="muted">No lectures yet. Create one for an assigned class above.</li>
             )}
-            {lectures.map((l) => (
+            {(q
+              ? lectures.filter((l) =>
+                  matchesQuery(`${l?.title} ${l?.classBatch?.name} ${l?.teacher?.name}`)
+                )
+              : lectures
+            ).map((l) => (
               <li key={l._id} className="list-cards-item">
                 <div className="list-cards-body">
                   <strong>{l.title}</strong>
@@ -812,6 +822,10 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                 </div>
               </li>
             ))}
+            {q &&
+              lectures.filter((l) =>
+                matchesQuery(`${l?.title} ${l?.classBatch?.name} ${l?.teacher?.name}`)
+              ).length === 0 && <li className="muted">No lectures found.</li>}
           </ul>
         </section>
       )}
@@ -922,7 +936,12 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                   </button>
                   {classOpen && (
                     <div className="class-group-body">
-                      {group.assignments.map((a) => {
+                      {(q
+                        ? group.assignments.filter((a) =>
+                            matchesQuery(`${a?.title} ${a?.classBatch?.name} ${a?.teacher?.name}`)
+                          )
+                        : group.assignments
+                      ).map((a) => {
                         const assignmentId = idStr(a._id);
                         const isOpen = openAssignmentId === assignmentId;
                         return (
@@ -950,6 +969,10 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                           </div>
                         );
                       })}
+                      {q &&
+                        group.assignments.filter((a) =>
+                          matchesQuery(`${a?.title} ${a?.classBatch?.name} ${a?.teacher?.name}`)
+                        ).length === 0 && <p className="muted">No assignments found.</p>}
                     </div>
                   )}
                 </section>
@@ -1247,9 +1270,14 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
 
           <section className="panel" style={{ background: 'transparent', border: 'none', padding: 0 }}>
             <h3 style={{ marginTop: '1.25rem' }}>My exams</h3>
-            {exams.length === 0 && <p className="muted">No exams yet.</p>}
+            {exams.length === 0 && !q && <p className="muted">No exams yet.</p>}
             <div className="class-assignment-tree">
-              {exams.map((ex) => {
+              {(q
+                ? exams.filter((ex) =>
+                    matchesQuery(`${ex?.title} ${ex?.classBatch?.name} ${ex?.teacher?.name}`)
+                  )
+                : exams
+              ).map((ex) => {
                 const exId = idStr(ex._id);
                 const open = openExamId === exId;
                 const examForAttempts =
@@ -1401,6 +1429,10 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                   </div>
                 );
               })}
+              {q &&
+                exams.filter((ex) =>
+                  matchesQuery(`${ex?.title} ${ex?.classBatch?.name} ${ex?.teacher?.name}`)
+                ).length === 0 && <p className="muted">No exams found.</p>}
             </div>
           </section>
         </section>

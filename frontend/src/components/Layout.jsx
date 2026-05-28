@@ -8,6 +8,7 @@ import {
 } from 'react-icons/hi2';
 import { useAuth } from '../context/AuthContext';
 import { NavIcon } from '../config/navIcons';
+import Navbar from './Navbar';
 
 const ROLE_LABELS = {
   super_admin: 'Super Admin',
@@ -82,6 +83,7 @@ export default function Layout({ children, nav = [] }) {
         </div>
       </aside>
       <div className="app-main">
+        <Navbar />
         <header className="mobile-header">
           <button
             type="button"

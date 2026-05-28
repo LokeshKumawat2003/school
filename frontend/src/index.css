@@ -46,6 +46,139 @@ a {
   height: 100dvh;
 }
 
+.top-navbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.55rem 1.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+
+.top-navbar-search {
+  width: min(720px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  position: relative;
+}
+
+.top-navbar-search-label {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.top-navbar-search-input {
+  flex: 1;
+  min-width: 160px;
+  padding: 0.4rem 0.7rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.top-navbar-search-input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.top-navbar-results {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  padding: 0.5rem;
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  z-index: 80;
+}
+
+.top-navbar-results-section + .top-navbar-results-section {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.top-navbar-results-title {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-weight: 700;
+  padding: 0.4rem 0.5rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.top-navbar-results-title:hover {
+  background: var(--surface-2);
+}
+
+.top-navbar-result-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: 10px;
+  padding: 0.5rem 0.55rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.top-navbar-result-item:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.top-navbar-results-hint,
+.top-navbar-results-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 0.35rem 0.55rem;
+}
+
+@media (max-width: 1024px) {
+  .top-navbar-search-label {
+    display: none;
+  }
+
+  .top-navbar-search {
+    width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .top-navbar {
+    display: none;
+  }
+}
+
+/* Remove old desktop navbar styles (kept empty intentionally) */
+.top-navbar-user,
+.top-navbar-right,
+.top-navbar-nav,
+.top-nav-link,
+.top-nav-icon {
+  overflow: hidden;
+  max-width: 0;
+}
+
 .sidebar-overlay {
   display: none;
   position: fixed;

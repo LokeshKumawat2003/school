@@ -4,6 +4,7 @@ import {
   HiOutlineClipboardDocumentList,
   HiOutlineVideoCamera,
 } from 'react-icons/hi2';
+import { useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import StatCard from '../components/StatCard';
 import { api } from '../api/client';
@@ -64,6 +65,10 @@ function teacherLabel(teacher) {
 }
 
 export default function StudentDashboard({ section = 'dashboard' }) {
+  const [searchParams] = useSearchParams();
+  const q = (searchParams.get('q') || '').trim().toLowerCase();
+  const matchesQuery = (text) => (q ? String(text || '').toLowerCase().includes(q) : true);
+
   const [dash, setDash] = useState(null);
   const [lectures, setLectures] = useState([]);
   const [assignments, setAssignments] = useState([]);
@@ -334,13 +339,18 @@ export default function StudentDashboard({ section = 'dashboard' }) {
             </div>
           )}
           <ul className="list-cards">
-            {lectures.length === 0 && (
+            {lectures.length === 0 && !q && (
               <li className="muted">
                 No lectures for your classes yet. Your teacher will schedule meetings after you are
                 added to a class.
               </li>
             )}
-            {lectures.map((l) => (
+            {(q
+              ? lectures.filter((l) =>
+                  matchesQuery(`${l?.title} ${l?.classBatch?.name} ${l?.teacher?.name}`)
+                )
+              : lectures
+            ).map((l) => (
               <li key={l._id}>
                 <div>
                   <strong>{l.title}</strong>
@@ -361,6 +371,10 @@ export default function StudentDashboard({ section = 'dashboard' }) {
                 </div>
               </li>
             ))}
+            {q &&
+              lectures.filter((l) =>
+                matchesQuery(`${l?.title} ${l?.classBatch?.name} ${l?.teacher?.name}`)
+              ).length === 0 && <li className="muted">No lectures found.</li>}
           </ul>
         </section>
       )}
@@ -370,6 +384,8 @@ export default function StudentDashboard({ section = 'dashboard' }) {
           assignments,
           mySubmissions,
           assignmentFilter
+        ).filter((a) =>
+          q ? matchesQuery(`${a?.title} ${a?.classBatch?.name} ${teacherLabel(a.teacher)}`) : true
         );
         return (
         <section className="panel">
@@ -400,8 +416,11 @@ export default function StudentDashboard({ section = 'dashboard' }) {
             {assignments.length === 0 && (
               <p className="muted">No assignments for your classes yet.</p>
             )}
-            {assignments.length > 0 && visible.length === 0 && (
+            {assignments.length > 0 && visible.length === 0 && !q && (
               <p className="muted">No assignments match this filter.</p>
+            )}
+            {q && assignments.length > 0 && visible.length === 0 && (
+              <p className="muted">No assignments found.</p>
             )}
             {visible.map((a) => {
               const assignmentId = idStr(a._id);
@@ -652,8 +671,13 @@ export default function StudentDashboard({ section = 'dashboard' }) {
 
           {!activeExam?.exam && (
             <div className="student-assignment-list">
-              {exams.length === 0 && <p className="muted">No exams yet.</p>}
-              {exams.map((ex) => (
+              {exams.length === 0 && !q && <p className="muted">No exams yet.</p>}
+              {(q
+                ? exams.filter((ex) =>
+                    matchesQuery(`${ex?.title} ${ex?.classBatch?.name} ${teacherLabel(ex.teacher)}`)
+                  )
+                : exams
+              ).map((ex) => (
                 <article key={ex._id} className="student-assignment-card">
                   <header className="student-assignment-header">
                     <div className="student-assignment-title">
@@ -676,6 +700,10 @@ export default function StudentDashboard({ section = 'dashboard' }) {
                   </div>
                 </article>
               ))}
+              {q &&
+                exams.filter((ex) =>
+                  matchesQuery(`${ex?.title} ${ex?.classBatch?.name} ${teacherLabel(ex.teacher)}`)
+                ).length === 0 && <p className="muted">No exams found.</p>}
             </div>
           )}
         </section>
