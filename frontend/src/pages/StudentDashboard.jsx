@@ -109,7 +109,9 @@ export default function StudentDashboard({ section = 'dashboard' }) {
       setActiveExam({ exam: res.exam, attempt: res.attempt });
       const ans = {};
       (res.exam?.questions || []).forEach((q) => {
-        ans[q._id] = q.type === 'photo' ? { type: 'photo', photoUrl: '' } : { type: 'text', text: '' };
+        if (q.type === 'photo') ans[q._id] = { type: 'photo', photoUrl: '' };
+        else if (q.type === 'choice') ans[q._id] = { type: 'choice', selectedOptionIndex: null };
+        else ans[q._id] = { type: 'text', text: '' };
       });
       setExamAnswers(ans);
     } catch (err) {
@@ -130,7 +132,13 @@ export default function StudentDashboard({ section = 'dashboard' }) {
       (res.exam?.questions || []).forEach((q) => {
         const existing = (res.attempt.answers || []).find((a) => String(a.questionId) === String(q._id));
         if (q.type === 'photo') ans[q._id] = { type: 'photo', photoUrl: existing?.photoUrl || '' };
-        else ans[q._id] = { type: 'text', text: existing?.text || '' };
+        else if (q.type === 'choice') {
+          ans[q._id] = {
+            type: 'choice',
+            selectedOptionIndex:
+              existing?.selectedOptionIndex !== undefined ? existing.selectedOptionIndex : null,
+          };
+        } else ans[q._id] = { type: 'text', text: existing?.text || '' };
       });
       setExamAnswers(ans);
     } catch (err) {
@@ -162,11 +170,25 @@ export default function StudentDashboard({ section = 'dashboard' }) {
           type: q.type,
           text: q.type === 'text' ? (a.text || '') : undefined,
           photoUrl: q.type === 'photo' ? a.photoUrl : undefined,
+          selectedOptionIndex:
+            q.type === 'choice' && a.selectedOptionIndex !== null && a.selectedOptionIndex !== undefined
+              ? a.selectedOptionIndex
+              : undefined,
         };
       });
       const res = await api.exams.submit(activeExam.exam._id, { answers });
       setActiveExam((prev) => (prev ? { ...prev, attempt: res.attempt } : prev));
-      setExamMsg('Submitted. Default score is 0 until teacher grades.');
+      const scored = res.attempt?.marks ?? 0;
+      const max = activeExam.exam.maxMarks ?? 100;
+      if (res.autoGraded) {
+        setExamMsg(`Submitted. Auto-graded score: ${scored} / ${max}.`);
+      } else if (scored > 0) {
+        setExamMsg(
+          `Submitted. Multiple-choice score: ${scored} / ${max}. Teacher will grade written/photo answers.`
+        );
+      } else {
+        setExamMsg('Submitted. Teacher will grade your answers.');
+      }
       const { exams: e } = await api.exams.list();
       setExams(e || []);
     } catch (err) {
@@ -511,7 +533,12 @@ export default function StudentDashboard({ section = 'dashboard' }) {
               {activeExam.attempt?.submittedAt ? (
                 <p className="muted">
                   Submitted at {new Date(activeExam.attempt.submittedAt).toLocaleString()} · Score:{' '}
-                  <strong>{activeExam.attempt.marks ?? 0}</strong>
+                  <strong>
+                    {activeExam.attempt.marks ?? 0} / {activeExam.exam.maxMarks ?? 100}
+                  </strong>
+                  {activeExam.attempt.feedback && (
+                    <span className="student-score-feedback"> · {activeExam.attempt.feedback}</span>
+                  )}
                 </p>
               ) : (
                 <div className="alert">
@@ -539,7 +566,10 @@ export default function StudentDashboard({ section = 'dashboard' }) {
                         <strong>
                           Q{idx + 1}. {q.prompt}
                         </strong>
-                        <span className="muted">Type: {q.type}</span>
+                        <span className="muted">
+                          Type: {q.type}
+                          {q.marks != null ? ` · ${q.marks} pts` : ''}
+                        </span>
                       </div>
                     </header>
                     {activeExam.attempt?.submittedAt ? (
@@ -552,9 +582,35 @@ export default function StudentDashboard({ section = 'dashboard' }) {
                           ) : (
                             <span className="muted">(no photo)</span>
                           )
+                        ) : q.type === 'choice' ? (
+                          examAnswers[q._id]?.selectedOptionIndex != null &&
+                          q.options?.[examAnswers[q._id].selectedOptionIndex] != null ? (
+                            q.options[examAnswers[q._id].selectedOptionIndex]
+                          ) : (
+                            <span className="muted">(no choice selected)</span>
+                          )
                         ) : (
                           examAnswers[q._id]?.text || <span className="muted">(empty)</span>
                         )}
+                      </div>
+                    ) : q.type === 'choice' ? (
+                      <div className="exam-choice-list" role="radiogroup" aria-label={`Answer for question ${idx + 1}`}>
+                        {(q.options || []).map((opt, optIdx) => (
+                          <label key={optIdx} className="exam-choice-option">
+                            <input
+                              type="radio"
+                              name={`exam-q-${q._id}`}
+                              checked={examAnswers[q._id]?.selectedOptionIndex === optIdx}
+                              onChange={() =>
+                                setExamAnswers((prev) => ({
+                                  ...prev,
+                                  [q._id]: { type: 'choice', selectedOptionIndex: optIdx },
+                                }))
+                              }
+                            />
+                            <span>{opt}</span>
+                          </label>
+                        ))}
                       </div>
                     ) : q.type === 'photo' ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>

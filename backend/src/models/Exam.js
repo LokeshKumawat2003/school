@@ -10,9 +10,12 @@ const examWindowSchema = new mongoose.Schema(
 
 const examQuestionSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['text', 'photo'], required: true },
+    type: { type: String, enum: ['text', 'photo', 'choice'], required: true },
     prompt: { type: String, required: true, trim: true },
     required: { type: Boolean, default: true },
+    options: { type: [String], default: undefined },
+    correctOptionIndex: { type: Number, min: 0 },
+    marks: { type: Number, min: 0 },
   },
   { _id: true }
 );

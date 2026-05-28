@@ -23,6 +23,90 @@ function isWithinAnyWindow(exam, now = new Date()) {
   return exam.windows.some((w) => now >= new Date(w.startAt) && now <= new Date(w.endAt));
 }
 
+function normalizeQuestion(q, defaultMarks) {
+  const base = {
+    type: q.type,
+    prompt: q.prompt,
+    required: q.required !== false,
+  };
+  if (q.marks !== undefined && q.marks !== null && q.marks !== '') {
+    const m = Number(q.marks);
+    if (!Number.isNaN(m) && m >= 0) base.marks = Math.round(m);
+  } else if (defaultMarks != null) {
+    base.marks = defaultMarks;
+  }
+  if (q.type === 'choice') {
+    const options = (q.options || []).map((o) => String(o).trim()).filter(Boolean);
+    base.options = options;
+    if (q.correctOptionIndex !== undefined && q.correctOptionIndex !== null && q.correctOptionIndex !== '') {
+      base.correctOptionIndex = Number(q.correctOptionIndex);
+    }
+  }
+  return base;
+}
+
+function getQuestionMarks(question, exam) {
+  if (question.marks != null && question.marks >= 0) return question.marks;
+  const n = (exam.questions || []).length;
+  return n ? Math.round((exam.maxMarks || 100) / n) : 0;
+}
+
+function isChoiceAutoGradable(q) {
+  return (
+    q.type === 'choice' &&
+    q.correctOptionIndex !== undefined &&
+    q.correctOptionIndex !== null &&
+    !Number.isNaN(Number(q.correctOptionIndex))
+  );
+}
+
+function computeAutoMarks(exam, answers) {
+  let total = 0;
+  for (const q of exam.questions || []) {
+    if (!isChoiceAutoGradable(q)) continue;
+    const ans = answers.find((a) => String(a.questionId) === String(q._id));
+    if (ans?.selectedOptionIndex === undefined || ans?.selectedOptionIndex === null) continue;
+    if (Number(ans.selectedOptionIndex) === Number(q.correctOptionIndex)) {
+      total += getQuestionMarks(q, exam);
+    }
+  }
+  return total;
+}
+
+function examNeedsManualGrading(exam) {
+  return (exam.questions || []).some((q) => !isChoiceAutoGradable(q));
+}
+
+function validateChoiceQuestions(questions) {
+  const errors = [];
+  (questions || []).forEach((q, i) => {
+    if (q.type !== 'choice') return;
+    const options = (q.options || []).map((o) => String(o).trim()).filter(Boolean);
+    if (options.length < 2) {
+      errors.push({ msg: `Question ${i + 1}: provide at least 2 options`, path: `questions[${i}].options` });
+    }
+    if (
+      q.correctOptionIndex !== undefined &&
+      q.correctOptionIndex !== null &&
+      q.correctOptionIndex !== '' &&
+      (Number(q.correctOptionIndex) < 0 || Number(q.correctOptionIndex) >= options.length)
+    ) {
+      errors.push({ msg: `Question ${i + 1}: correct option is invalid`, path: `questions[${i}].correctOptionIndex` });
+    }
+  });
+  return errors;
+}
+
+function examForStudent(exam) {
+  const obj = exam.toObject ? exam.toObject() : { ...exam };
+  obj.questions = (obj.questions || []).map((q) => {
+    const plain = q.toObject ? q.toObject() : { ...q };
+    const { correctOptionIndex, ...rest } = plain;
+    return rest;
+  });
+  return obj;
+}
+
 router.get('/', async (req, res) => {
   const schoolId = getSchoolId(req.user);
   const filter = { school: schoolId };
@@ -44,7 +128,9 @@ router.get('/', async (req, res) => {
     .populate('classBatch', 'name')
     .sort({ createdAt: -1 });
 
-  res.json({ exams });
+  const payload =
+    req.user.role === 'student' ? exams.map((ex) => examForStudent(ex)) : exams;
+  res.json({ exams: payload });
 });
 
 router.post(
@@ -59,7 +145,7 @@ router.post(
     body('windows.*.startAt').isISO8601(),
     body('windows.*.endAt').isISO8601(),
     body('questions').isArray({ min: 1 }).withMessage('Provide at least one question'),
-    body('questions.*.type').isIn(['text', 'photo']),
+    body('questions.*.type').isIn(['text', 'photo', 'choice']),
     body('questions.*.prompt').trim().notEmpty(),
   ],
   async (req, res) => {
@@ -68,6 +154,9 @@ router.post(
 
     const { title, description, classBatchId, durationMinutes, windows, questions, maxMarks } =
       req.body;
+
+    const choiceErrors = validateChoiceQuestions(questions);
+    if (choiceErrors.length) return res.status(400).json({ errors: choiceErrors });
 
     const teaches = await teacherTeachesClass(req.user._id, classBatchId);
     if (!teaches) return res.status(403).json({ message: 'You are not assigned to this class' });
@@ -79,6 +168,10 @@ router.post(
       .map((w) => ({ startAt: new Date(w.startAt), endAt: new Date(w.endAt) }))
       .slice(0, 2);
 
+    const max = maxMarks ? Number(maxMarks) : 100;
+    const qCount = (questions || []).length;
+    const defaultPerQuestion = qCount ? Math.round(max / qCount) : 0;
+
     const exam = await Exam.create({
       title,
       description,
@@ -86,13 +179,9 @@ router.post(
       classBatch: classBatch._id,
       teacher: req.user._id,
       durationMinutes: Number(durationMinutes),
-      maxMarks: maxMarks ? Number(maxMarks) : 100,
+      maxMarks: max,
       windows: normalizedWindows,
-      questions: (questions || []).map((q) => ({
-        type: q.type,
-        prompt: q.prompt,
-        required: q.required !== false,
-      })),
+      questions: (questions || []).map((q) => normalizeQuestion(q, defaultPerQuestion)),
       status: 'active',
     });
 
@@ -124,7 +213,7 @@ router.post('/:id/start', authorize('student'), async (req, res) => {
   }
 
   const existing = await ExamAttempt.findOne({ exam: exam._id, student: req.user._id });
-  if (existing) return res.json({ attempt: existing, exam });
+  if (existing) return res.json({ attempt: existing, exam: examForStudent(exam) });
 
   const startedAt = new Date();
   const dueAt = new Date(startedAt.getTime() + exam.durationMinutes * 60 * 1000);
@@ -139,7 +228,7 @@ router.post('/:id/start', authorize('student'), async (req, res) => {
     marks: 0,
   });
 
-  res.json({ attempt, exam });
+  res.json({ attempt, exam: examForStudent(exam) });
 });
 
 router.get('/:id/attempt', authorize('student'), async (req, res) => {
@@ -147,7 +236,7 @@ router.get('/:id/attempt', authorize('student'), async (req, res) => {
   if (!exam) return res.status(404).json({ message: 'Exam not found' });
 
   const attempt = await ExamAttempt.findOne({ exam: exam._id, student: req.user._id });
-  res.json({ attempt, exam });
+  res.json({ attempt, exam: examForStudent(exam) });
 });
 
 router.post(
@@ -172,25 +261,53 @@ router.post(
       type: a.type,
       text: a.text,
       photoUrl: a.photoUrl,
+      selectedOptionIndex:
+        a.type === 'choice' && a.selectedOptionIndex !== undefined && a.selectedOptionIndex !== null
+          ? Number(a.selectedOptionIndex)
+          : undefined,
     }));
 
     attempt.answers = answers;
     attempt.submittedAt = submittedAt;
-    attempt.marks = late ? 0 : 0; // default 0, teacher can change
-    attempt.feedback = late ? 'Late submission — default 0 marks' : attempt.feedback;
-    attempt.status = late ? 'late' : 'submitted';
+
+    if (late) {
+      attempt.marks = 0;
+      attempt.feedback = 'Late submission — 0 marks';
+      attempt.status = 'late';
+    } else {
+      const autoMarks = computeAutoMarks(exam, answers);
+      const needsManual = examNeedsManualGrading(exam);
+      attempt.marks = autoMarks;
+      attempt.status = needsManual ? 'submitted' : 'graded';
+      if (!needsManual && autoMarks > 0) {
+        attempt.feedback = 'Auto-graded from multiple-choice answers.';
+      } else if (!needsManual) {
+        attempt.feedback = attempt.feedback || 'Auto-graded. No correct answers.';
+      }
+    }
     await attempt.save();
 
     await Notification.create({
       school: exam.school,
       recipient: exam.teacher,
       title: late ? 'Late exam submission' : 'Exam submitted',
-      message: `${req.user.name || 'A student'} submitted "${exam.title}"`,
+      message: `${req.user.name || 'A student'} submitted "${exam.title}"${!late ? ` (${attempt.marks} marks auto-scored)` : ''}`,
       type: 'system',
       meta: { examId: exam._id, attemptId: attempt._id, late },
     });
 
-    res.json({ attempt });
+    if (!late && attempt.status === 'graded') {
+      await Notification.create({
+        school: exam.school,
+        recipient: req.user._id,
+        title: 'Exam graded',
+        message: `${exam.title}: ${attempt.marks} marks`,
+        type: 'system',
+        meta: { examId: exam._id, attemptId: attempt._id },
+      });
+    }
+
+    res.json({ attempt, autoGraded: attempt.status === 'graded' });
   }
 );
 

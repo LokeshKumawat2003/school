@@ -21,6 +21,42 @@ function idStr(id) {
   return id?.toString?.() ?? String(id);
 }
 
+function defaultQuestionMarks(maxMarks, questionCount) {
+  const max = Number(maxMarks) || 100;
+  const n = Math.max(1, questionCount || 1);
+  return Math.max(1, Math.round(max / n));
+}
+
+function emptyChoiceQuestion(marks = 10) {
+  return { type: 'choice', prompt: '', options: ['', ''], correctOptionIndex: 0, marks };
+}
+
+function buildExamQuestionPayload(q) {
+  const prompt = (q.prompt || '').trim();
+  if (!prompt) return null;
+  const marks =
+    q.marks !== undefined && q.marks !== null && q.marks !== ''
+      ? Math.max(0, Math.round(Number(q.marks)))
+      : undefined;
+  const marksField = marks !== undefined && !Number.isNaN(marks) ? { marks } : {};
+  if (q.type === 'choice') {
+    const options = (q.options || []).map((o) => String(o).trim()).filter(Boolean);
+    if (options.length < 2) {
+      return { error: 'Each multiple-choice question needs at least 2 options.' };
+    }
+    let correctOptionIndex = Number(q.correctOptionIndex ?? 0);
+    if (
+      Number.isNaN(correctOptionIndex) ||
+      correctOptionIndex < 0 ||
+      correctOptionIndex >= options.length
+    ) {
+      correctOptionIndex = 0;
+    }
+    return { type: 'choice', prompt, options, correctOptionIndex, ...marksField };
+  }
+  return { type: q.type, prompt, ...marksField };
+}
+
 function groupAssignmentsByClass(assignmentList) {
   const map = new Map();
   for (const a of assignmentList) {
@@ -69,6 +105,7 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
   const [exams, setExams] = useState([]);
   const [examAttempts, setExamAttempts] = useState([]);
   const [openExamId, setOpenExamId] = useState(null);
+  const [openExamDetail, setOpenExamDetail] = useState(null);
   const [examLoading, setExamLoading] = useState(false);
   const [lectureForm, setLectureForm] = useState({
     title: '',
@@ -158,9 +195,13 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
       setFormError('Set at least one unlock time.');
       return;
     }
-    const questions = (examQuestions || [])
-      .map((q) => ({ type: q.type, prompt: (q.prompt || '').trim() }))
-      .filter((q) => q.prompt);
+    const built = (examQuestions || []).map(buildExamQuestionPayload).filter(Boolean);
+    const choiceErr = built.find((q) => q.error);
+    if (choiceErr) {
+      setFormError(choiceErr.error);
+      return;
+    }
+    const questions = built.filter((q) => !q.error);
     if (!questions.length) {
       setFormError('Add at least one question.');
       return;
@@ -193,6 +234,7 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
     const id = idStr(examId);
     if (openExamId === id) {
       setOpenExamId(null);
+      setOpenExamDetail(null);
       setExamAttempts([]);
       return;
     }
@@ -201,6 +243,26 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
     try {
       const res = await api.exams.attempts(id);
       setOpenExamId(id);
+      setOpenExamDetail(res.exam || null);
+      setExamAttempts(res.attempts || []);
+      const drafts = {};
+      (res.attempts || []).forEach((a) => {
+        drafts[a._id] = { marks: a.marks ?? 0, feedback: a.feedback ?? '' };
+      });
+      setExamGradeForms(drafts);
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setExamLoading(false);
+    }
+  }
+
+  async function reloadExamAttempts(examId) {
+    const id = idStr(examId);
+    setExamLoading(true);
+    try {
+      const res = await api.exams.attempts(id);
+      setOpenExamDetail(res.exam || null);
       setExamAttempts(res.attempts || []);
       const drafts = {};
       (res.attempts || []).forEach((a) => {
@@ -225,8 +287,7 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
     try {
       await api.exams.grade(examId, attemptId, { marks, feedback: d.feedback });
       setMsg('Exam grade saved');
-      await toggleExamAttempts(examId);
-      await toggleExamAttempts(examId);
+      await reloadExamAttempts(examId);
     } catch (err) {
       setFormError(err.message);
     }
@@ -986,45 +1047,166 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
               <div className="teacher-create-full" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 <h4 style={{ margin: 0 }}>Questions</h4>
                 {(examQuestions || []).map((q, idx) => (
-                  <div key={idx} className="exam-question-row">
-                    <label className="field-label">
-                      Type
-                      <select
-                        value={q.type}
-                        onChange={(e) =>
-                          setExamQuestions((prev) =>
-                            prev.map((x, i) => (i === idx ? { ...x, type: e.target.value } : x))
-                          )
-                        }
-                      >
-                        <option value="text">Text answer</option>
-                        <option value="photo">Photo upload</option>
-                      </select>
-                    </label>
-                    <label className="field-label" style={{ flex: 1 }}>
-                      Prompt
-                      <input
-                        placeholder="Question prompt"
-                        value={q.prompt}
-                        onChange={(e) =>
-                          setExamQuestions((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, prompt: e.target.value } : x
+                  <div key={idx} className="exam-question-block">
+                    <div className="exam-question-row">
+                      <label className="field-label">
+                        Type
+                        <select
+                          value={q.type}
+                          onChange={(e) => {
+                            const type = e.target.value;
+                            setExamQuestions((prev) =>
+                              prev.map((x, i) => {
+                                if (i !== idx) return x;
+                                if (type === 'choice') {
+                                  return x.type === 'choice'
+                                    ? { ...x, type }
+                                    : {
+                                        type: 'choice',
+                                        prompt: x.prompt,
+                                        options: ['', ''],
+                                        correctOptionIndex: 0,
+                                        marks:
+                                          x.marks ??
+                                          defaultQuestionMarks(examForm.maxMarks, examQuestions.length),
+                                      };
+                                }
+                                const { options, correctOptionIndex, ...rest } = x;
+                                return { ...rest, type };
+                              })
+                            );
+                          }}
+                        >
+                          <option value="text">Text answer</option>
+                          <option value="photo">Photo upload</option>
+                          <option value="choice">Multiple choice</option>
+                        </select>
+                      </label>
+                      <label className="field-label" style={{ flex: 1 }}>
+                        Prompt
+                        <input
+                          placeholder="Question prompt"
+                          value={q.prompt}
+                          onChange={(e) =>
+                            setExamQuestions((prev) =>
+                              prev.map((x, i) =>
+                                i === idx ? { ...x, prompt: e.target.value } : x
+                              )
                             )
-                          )
+                          }
+                        />
+                      </label>
+                      <label className="field-label">
+                        Points
+                        <input
+                          type="number"
+                          min="0"
+                          max="1000"
+                          placeholder={String(defaultQuestionMarks(examForm.maxMarks, examQuestions.length))}
+                          value={q.marks ?? ''}
+                          onChange={(e) =>
+                            setExamQuestions((prev) =>
+                              prev.map((x, i) =>
+                                i === idx
+                                  ? {
+                                      ...x,
+                                      marks: e.target.value === '' ? '' : Number(e.target.value),
+                                    }
+                                  : x
+                              )
+                            )
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() =>
+                          setExamQuestions((prev) => prev.filter((_, i) => i !== idx))
                         }
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline"
-                      onClick={() =>
-                        setExamQuestions((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      disabled={examQuestions.length <= 1}
-                    >
-                      Remove
-                    </button>
+                        disabled={examQuestions.length <= 1}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    {q.type === 'choice' && (
+                      <div className="exam-choice-options">
+                        <span className="field-label" style={{ margin: 0 }}>
+                          Options (mark the correct answer)
+                        </span>
+                        {(q.options || ['', '']).map((opt, optIdx) => (
+                          <div key={optIdx} className="exam-choice-option-row">
+                            <label className="exam-choice-correct">
+                              <input
+                                type="radio"
+                                name={`correct-${idx}`}
+                                checked={Number(q.correctOptionIndex ?? 0) === optIdx}
+                                onChange={() =>
+                                  setExamQuestions((prev) =>
+                                    prev.map((x, i) =>
+                                      i === idx ? { ...x, correctOptionIndex: optIdx } : x
+                                    )
+                                  )
+                                }
+                              />
+                              <span className="muted">Correct</span>
+                            </label>
+                            <input
+                              placeholder={`Option ${optIdx + 1}`}
+                              value={opt}
+                              onChange={(e) =>
+                                setExamQuestions((prev) =>
+                                  prev.map((x, i) => {
+                                    if (i !== idx) return x;
+                                    const options = [...(x.options || ['', ''])];
+                                    options[optIdx] = e.target.value;
+                                    return { ...x, options };
+                                  })
+                                )
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline"
+                              onClick={() =>
+                                setExamQuestions((prev) =>
+                                  prev.map((x, i) => {
+                                    if (i !== idx) return x;
+                                    const options = (x.options || []).filter((_, oi) => oi !== optIdx);
+                                    let correctOptionIndex = Number(x.correctOptionIndex ?? 0);
+                                    if (correctOptionIndex === optIdx) correctOptionIndex = 0;
+                                    else if (correctOptionIndex > optIdx) correctOptionIndex -= 1;
+                                    return {
+                                      ...x,
+                                      options: options.length >= 2 ? options : ['', ''],
+                                      correctOptionIndex,
+                                    };
+                                  })
+                                )
+                              }
+                              disabled={(q.options || []).length <= 2}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            setExamQuestions((prev) =>
+                              prev.map((x, i) =>
+                                i === idx
+                                  ? { ...x, options: [...(x.options || []), ''] }
+                                  : x
+                              )
+                            )
+                          }
+                        >
+                          Add option
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -1042,6 +1224,18 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                   >
                     Add photo question
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      setExamQuestions((prev) => [
+                        ...prev,
+                        emptyChoiceQuestion(defaultQuestionMarks(examForm.maxMarks, prev.length + 1)),
+                      ])
+                    }
+                  >
+                    Add multiple choice
+                  </button>
                 </div>
               </div>
 
@@ -1058,6 +1252,8 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
               {exams.map((ex) => {
                 const exId = idStr(ex._id);
                 const open = openExamId === exId;
+                const examForAttempts =
+                  open && openExamDetail && idStr(openExamDetail._id) === exId ? openExamDetail : ex;
                 return (
                   <div key={exId} className="assignment-block">
                     <div className="assignment-block-header">
@@ -1100,20 +1296,59 @@ export default function TeacherDashboard({ section = 'dashboard' }) {
                               </p>
                               <div className="submission-content">
                                 {(a.answers || []).length === 0 && <span className="muted">(No answers)</span>}
-                                {(a.answers || []).map((ans, idx) => (
-                                  <div key={idx} style={{ marginBottom: '0.5rem' }}>
-                                    <div className="muted" style={{ fontSize: '0.85rem' }}>
-                                      Q{idx + 1} · {ans.type}
+                                {(a.answers || []).map((ans, idx) => {
+                                  const question = (examForAttempts.questions || []).find(
+                                    (qq) => String(qq._id) === String(ans.questionId)
+                                  );
+                                  const qMarks = question?.marks;
+                                  const earned =
+                                    ans.type === 'choice' &&
+                                    question?.correctOptionIndex != null &&
+                                    ans.selectedOptionIndex === question.correctOptionIndex
+                                      ? qMarks ?? '—'
+                                      : ans.type === 'choice'
+                                        ? 0
+                                        : null;
+                                  return (
+                                    <div key={idx} style={{ marginBottom: '0.5rem' }}>
+                                      <div className="muted" style={{ fontSize: '0.85rem' }}>
+                                        Q{idx + 1} · {ans.type}
+                                        {question?.prompt ? ` · ${question.prompt}` : ''}
+                                        {qMarks != null ? ` · ${qMarks} pts` : ''}
+                                        {earned !== null ? ` · scored ${earned}` : ''}
+                                      </div>
+                                      {ans.type === 'photo' && ans.photoUrl ? (
+                                        <a href={ans.photoUrl} target="_blank" rel="noreferrer">
+                                          Open photo
+                                        </a>
+                                      ) : ans.type === 'choice' ? (
+                                        <div>
+                                          {ans.selectedOptionIndex != null &&
+                                          question?.options?.[ans.selectedOptionIndex] != null ? (
+                                            <>
+                                              {question.options[ans.selectedOptionIndex]}
+                                              {question.correctOptionIndex != null &&
+                                                (ans.selectedOptionIndex === question.correctOptionIndex ? (
+                                                  <span className="success" style={{ marginLeft: '0.5rem' }}>
+                                                    ✓ Correct
+                                                  </span>
+                                                ) : (
+                                                  <span className="error" style={{ marginLeft: '0.5rem' }}>
+                                                    ✗ Wrong (correct:{' '}
+                                                    {question.options[question.correctOptionIndex]})
+                                                  </span>
+                                                ))}
+                                            </>
+                                          ) : (
+                                            <span className="muted">(no choice selected)</span>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <div>{ans.text || <span className="muted">(empty)</span>}</div>
+                                      )}
                                     </div>
-                                    {ans.type === 'photo' && ans.photoUrl ? (
-                                      <a href={ans.photoUrl} target="_blank" rel="noreferrer">
-                                        Open photo
-                                      </a>
-                                    ) : (
-                                      <div>{ans.text || <span className="muted">(empty)</span>}</div>
-                                    )}
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
 
                               <div className="submission-grade-form">

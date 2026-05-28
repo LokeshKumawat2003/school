@@ -3,9 +3,10 @@ const mongoose = require('mongoose');
 const answerSchema = new mongoose.Schema(
   {
     questionId: { type: mongoose.Schema.Types.ObjectId, required: true },
-    type: { type: String, enum: ['text', 'photo'], required: true },
+    type: { type: String, enum: ['text', 'photo', 'choice'], required: true },
     text: { type: String, trim: true },
     photoUrl: { type: String, trim: true },
+    selectedOptionIndex: { type: Number, min: 0 },
   },
   { _id: false }
 );
